@@ -23,6 +23,7 @@ jobs:
         run: |
           cd backend
           docker build -t gcr.io/${{ secrets.GCP_PROJECT }}/power-tracker-backend:$GITHUB_SHA .
+          docker build -f backend/Dockerfile -t gcr.io/${{ secrets.GCP_PROJECT }}/power-tracker-backend:$GITHUB_SHA .
       - name: Push Docker image to Artifact Registry
         run: |
           docker push gcr.io/${{ secrets.GCP_PROJECT }}/power-tracker-backend:$GITHUB_SHA

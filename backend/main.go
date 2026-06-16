@@ -26,15 +26,14 @@ import (
 )
 
 const (
-	envFileName      = ".env.local"
-	cloudScope       = "https://www.googleapis.com/auth/cloud-platform"
+	envFileName       = ".env.local"
+	cloudScope        = "https://www.googleapis.com/auth/cloud-platform"
 	healthEndpoint    = "/api/health"
 	proxyEndpoint     = "/api-proxy"
 	analyzeEndpoint   = "/api/analyze"
 	userEndpoint      = "/api/user"
 	logsEndpoint      = "/api/logs"
 	logsPathPrefix    = "/api/logs/"
-	allowedOrigin     = "http://localhost:5173"
 	defaultDataFolder = "data"
 	staticDir         = "/static"
 )
@@ -86,15 +85,17 @@ var (
 
 var (
 	config = struct {
-		ApiBackendHost string
-		ApiBackendPort string
+		ApiBackendHost      string
+		ApiBackendPort      string
 		GoogleCloudLocation string
-		GoogleCloudProject string
-		ProxyHeader string
-		GeminiApiKey string
+		GoogleCloudProject  string
+		ProxyHeader         string
+		GeminiApiKey        string
+		AllowedOrigin       string
 	}{
 		ApiBackendHost: "0.0.0.0",
 		ApiBackendPort: "5000",
+		AllowedOrigin:  "*",
 	}
 	firestoreClient *firestore.Client
 )
@@ -121,9 +122,9 @@ type proxyRequest struct {
 }
 
 type analyzeRequest struct {
-	Text       string `json:"text,omitempty"`
+	Text        string `json:"text,omitempty"`
 	ImageBase64 string `json:"imageBase64,omitempty"`
-	MimeType   string `json:"mimeType,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
 }
 
 type FoodItem struct {
@@ -141,8 +142,8 @@ type FoodItem struct {
 }
 
 type GeminiNutritionResponse struct {
-	FoodItems         []FoodItem `json:"food_items"`
-	Totals            struct {
+	FoodItems []FoodItem `json:"food_items"`
+	Totals    struct {
 		Calories int `json:"calories"`
 		ProteinG int `json:"protein_g"`
 		CarbsG   int `json:"carbs_g"`
@@ -172,18 +173,18 @@ type UserProfile struct {
 }
 
 type FoodLog struct {
-	ID             string                   `json:"id"`
-	UserID         string                   `json:"userId"`
-	LoggedAt       string                   `json:"loggedAt"`
-	EntryType      string                   `json:"entryType"`
-	ImageUrl       string                   `json:"imageUrl,omitempty"`
-	RawInput       string                   `json:"rawInput,omitempty"`
-	GeminiResponse GeminiNutritionResponse  `json:"geminiResponse"`
-	Calories       int                      `json:"calories"`
-	ProteinG       int                      `json:"proteinG"`
-	CarbsG         int                      `json:"carbsG"`
-	FatG           int                      `json:"fatG"`
-	FoodName       string                   `json:"foodName"`
+	ID             string                  `json:"id"`
+	UserID         string                  `json:"userId"`
+	LoggedAt       string                  `json:"loggedAt"`
+	EntryType      string                  `json:"entryType"`
+	ImageUrl       string                  `json:"imageUrl,omitempty"`
+	RawInput       string                  `json:"rawInput,omitempty"`
+	GeminiResponse GeminiNutritionResponse `json:"geminiResponse"`
+	Calories       int                     `json:"calories"`
+	ProteinG       int                     `json:"proteinG"`
+	CarbsG         int                     `json:"carbsG"`
+	FatG           int                     `json:"fatG"`
+	FoodName       string                  `json:"foodName"`
 }
 
 func main() {
@@ -246,6 +247,9 @@ func populateConfig() {
 	config.GoogleCloudProject = os.Getenv("GOOGLE_CLOUD_PROJECT")
 	config.ProxyHeader = os.Getenv("PROXY_HEADER")
 	config.GeminiApiKey = os.Getenv("GEMINI_API_KEY")
+	if val := os.Getenv("ALLOWED_ORIGIN"); val != "" {
+		config.AllowedOrigin = val
+	}
 }
 
 func initFirestore(ctx context.Context) {
@@ -282,7 +286,7 @@ func compilePatterns() {
 
 func cors(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+		w.Header().Set("Access-Control-Allow-Origin", config.AllowedOrigin)
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-App-Proxy")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
@@ -662,22 +666,22 @@ func copyResponse(w http.ResponseWriter, resp *http.Response) {
 func callGeminiAnalyze(ctx context.Context, req analyzeRequest) ([]byte, error) {
 	body := map[string]any{
 		"contents": map[string]any{
-			"role": "user",
+			"role":  "user",
 			"parts": []any{},
 		},
 		"config": map[string]any{
 			"systemInstruction": "You are a precise nutrition analysis AI. Your job is to estimate the caloric and macronutrient content of food from images and/or text descriptions. Be thorough, scientific, and honest about uncertainty. When analyzing images, identify every visible food item and estimate portions using visual cues (plate size, utensils, hands for scale). When only text is given, use standard serving sizes from USDA FoodData Central. Always return a structured JSON response — no prose, no markdown, only raw JSON.",
-			"temperature": 0.1,
-			"maxOutputTokens": 2048,
-			"responseMimeType": "application/json",
+			"temperature":       0.1,
+			"maxOutputTokens":   2048,
+			"responseMimeType":  "application/json",
 			"responseSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"food_items": map[string]any{"type": "array"},
-					"totals": map[string]any{"type": "object"},
+					"food_items":         map[string]any{"type": "array"},
+					"totals":             map[string]any{"type": "object"},
 					"overall_confidence": map[string]any{"type": "string"},
-					"reasoning": map[string]any{"type": "string"},
-					"suggestions": map[string]any{"type": "array"},
+					"reasoning":          map[string]any{"type": "string"},
+					"suggestions":        map[string]any{"type": "array"},
 				},
 			},
 		},

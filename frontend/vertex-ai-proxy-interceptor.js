@@ -112,8 +112,8 @@
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            // Add a random header to identify these proxied requests on the Node.js backend.
-            'X-App-Proxy': 'T7ptU0pbTZfcPx80kdi0UAs6lZGPGELe',
+            // Use the header injected via Vite at build time
+            'X-App-Proxy': import.meta.env.VITE_PROXY_HEADER || 'dev-header',
           },
           body: JSON.stringify(requestDetails),
         };
